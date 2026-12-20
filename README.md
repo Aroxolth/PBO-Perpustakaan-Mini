@@ -2,8 +2,8 @@
 
 Tugas Latihan Java 3B (Thread dan Database), mata kuliah Pemrograman Berorientasi Objek.
 
-**Dikerjakan oleh:** Ariyanta Nugraha Abdullah
-**NIM:** F1D02510002
+- **Nama:** Ariyanta Nugraha Abdullah
+- **NIM:** F1D02510002
 
 ---
 
