@@ -5,6 +5,10 @@ Tugas Latihan Java 3B (Thread dan Database), mata kuliah Pemrograman Berorientas
 - **Nama:** Ariyanta Nugraha Abdullah
 - **NIM:** F1D02510002
 
+![Java](https://img.shields.io/badge/Java-Swing-orange)
+![MySQL](https://img.shields.io/badge/Database-MySQL-blue)
+![JDBC](https://img.shields.io/badge/Koneksi-JDBC-green)
+
 ---
 
 ## Tentang Aplikasi
@@ -12,6 +16,23 @@ Tugas Latihan Java 3B (Thread dan Database), mata kuliah Pemrograman Berorientas
 Perpustakaan Mini adalah program desktop sederhana untuk mencatat koleksi buku. Pengguna bisa menambah buku, mengubah datanya, menghapusnya, dan mencatat peminjaman. Data disimpan di MySQL, sedangkan tampilannya dibuat dengan Java Swing.
 
 Saya memilih tema perpustakaan karena relasinya mudah dipahami: sebuah buku bisa dipinjam, dan setiap peminjaman harus mengurangi stok. Hubungan dua tabel inilah yang saya pakai untuk mendemonstrasikan *transaction*.
+
+## Teknologi yang Dipakai
+
+- Java (JDK 17 ke atas) dengan pustaka Swing untuk tampilan
+- MySQL sebagai penyimpan data (dijalankan lewat XAMPP)
+- MySQL Connector/J sebagai driver JDBC
+- VS Code sebagai editor
+
+## Fitur
+
+- **Tambah buku** baru lewat form
+- **Tampilkan** seluruh buku dalam tabel
+- **Ubah** data buku yang dipilih dari tabel
+- **Hapus** buku, dengan kotak konfirmasi lebih dulu
+- **Pinjam buku**: stok berkurang satu dan peminjaman tercatat (memakai transaction)
+- **Validasi input**: judul dan penulis wajib diisi, tahun dan stok harus angka
+- **Umpan balik proses**: tombol nonaktif dan label status berubah selama database bekerja
 
 ## Cara Kerja Thread di Aplikasi Ini
 
@@ -26,7 +47,56 @@ Proses database bisa memakan waktu. Kalau dijalankan langsung di thread tampilan
 
 Jika terjadi kesalahan, pesan error ditampilkan di label dan tombol tetap dinyalakan kembali.
 
-## Pembagian Kelas
+Cuplikan intinya:
+
+```java
+setTombolAktif(false);          // tombol dimatikan
+lblStatus.setText(pesan);       // label: "Saving..." dst.
+
+new Thread(() -> {
+    try {
+        T hasil = tugas.jalankan();                  // proses database di thread lain
+        SwingUtilities.invokeLater(() -> {           // kembali ke thread tampilan
+            sukses.proses(hasil);
+            setTombolAktif(true);
+        });
+    } catch (Exception ex) {
+        SwingUtilities.invokeLater(() -> {
+            lblStatus.setText("Gagal: " + ex.getMessage());
+            setTombolAktif(true);
+        });
+    }
+}, "db-thread").start();
+```
+
+## Transaction pada Peminjaman
+
+Method `BukuDAO.pinjam()` melakukan dua hal sebagai satu kesatuan: mengurangi stok buku, lalu menambahkan catatan ke tabel `peminjaman`. Autocommit dimatikan di awal. Bila kedua langkah sukses, dipanggil `commit()`. Bila ada yang gagal, misalnya stok sudah 0, dipanggil `rollback()` sehingga tidak ada data yang berubah setengah-setengah.
+
+```java
+con.setAutoCommit(false);
+try {
+    // 1) cek stok, 2) kurangi stok, 3) catat peminjaman
+    con.commit();      // semua berhasil, simpan permanen
+} catch (SQLException e) {
+    con.rollback();    // ada yang gagal, batalkan semuanya
+    throw e;
+}
+```
+
+## Susunan Folder
+
+```
+PerpustakaanMini/
+├── lib/              # driver mysql-connector-j-26.10.0.jar
+├── screenshots/      # bukti tampilan program
+├── KoneksiDB.java    # membuka koneksi JDBC
+├── Buku.java         # model satu data buku
+├── BukuDAO.java      # perintah SQL (CRUD + transaction)
+├── MainFrame.java    # tampilan Swing + pengaturan thread
+├── schema.sql        # skrip pembuat database dan tabel
+└── README.md
+```
 
 | Kelas | Tugasnya |
 |---|---|
@@ -35,19 +105,29 @@ Jika terjadi kesalahan, pesan error ditampilkan di label dan tombol tetap dinyal
 | `BukuDAO` | Semua perintah SQL, memakai `Connection`, `PreparedStatement`, dan `ResultSet` |
 | `MainFrame` | Jendela aplikasi, tabel, form, dan pengaturan thread |
 
-### Tentang Transaction
-
-Method `BukuDAO.pinjam()` melakukan dua hal sebagai satu kesatuan: mengurangi stok buku, lalu menambahkan catatan ke tabel `peminjaman`. Autocommit dimatikan di awal. Bila kedua langkah sukses, dipanggil `commit()`. Bila ada yang gagal, misalnya stok sudah 0, dipanggil `rollback()` sehingga tidak ada data yang berubah setengah-setengah.
-
 ## Rancangan Database
 
 Nama database: `db_perpustakaan`
 
-**Tabel `buku`:** id (kunci utama, otomatis), judul, penulis, tahun, stok.
+```sql
+CREATE TABLE buku (
+    id      INT AUTO_INCREMENT PRIMARY KEY,
+    judul   VARCHAR(150) NOT NULL,
+    penulis VARCHAR(100) NOT NULL,
+    tahun   INT NOT NULL,
+    stok    INT NOT NULL DEFAULT 0
+);
 
-**Tabel `peminjaman`:** id (kunci utama, otomatis), buku_id (menunjuk ke `buku`), nama_peminjam, tanggal_pinjam. Jika sebuah buku dihapus, catatan peminjamannya ikut terhapus.
+CREATE TABLE peminjaman (
+    id             INT AUTO_INCREMENT PRIMARY KEY,
+    buku_id        INT NOT NULL,
+    nama_peminjam  VARCHAR(100) NOT NULL,
+    tanggal_pinjam TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (buku_id) REFERENCES buku(id) ON DELETE CASCADE
+);
+```
 
-Skrip lengkapnya ada di `schema.sql`.
+Jika sebuah buku dihapus, catatan peminjamannya ikut terhapus. Skrip lengkap beserta data contoh ada di `schema.sql`.
 
 ## Panduan Instalasi
 
@@ -57,6 +137,21 @@ Yang dibutuhkan: JDK 17 atau lebih baru, MySQL (saya memakai XAMPP), VS Code den
 2. Letakkan file `.jar` Connector/J di folder `lib`, kemudian daftarkan lewat *Java Projects > Referenced Libraries*.
 3. Buka `KoneksiDB.java` dan sesuaikan password MySQL bila ada.
 4. Buka `MainFrame.java` dan jalankan method `main`.
+
+Alternatif lewat terminal (Windows), dari dalam folder proyek:
+
+```
+javac -cp "lib/*" -d out *.java
+java -cp "out;lib/*" MainFrame
+```
+
+## Cara Memakai
+
+1. **Tambah:** isi judul, penulis, tahun, dan stok, lalu klik **Simpan**.
+2. **Ubah:** klik satu baris di tabel, ubah isi form, lalu klik **Ubah**.
+3. **Hapus:** klik satu baris, klik **Hapus**, lalu konfirmasi.
+4. **Pinjam:** klik satu baris, isi nama peminjam, lalu klik **Pinjam Buku**.
+5. **Muat Ulang:** menampilkan ulang data terbaru dari database.
 
 ## Skenario yang Sudah Diuji
 
@@ -79,3 +174,7 @@ Yang dibutuhkan: JDK 17 atau lebih baru, MySQL (saya memakai XAMPP), VS Code den
 | Peminjaman berhasil | ![](screenshots/06-pinjam-berhasil.png) |
 | Peminjaman gagal karena stok habis | ![](screenshots/07-pinjam-gagal.png) |
 | Isi tabel di phpMyAdmin | ![](screenshots/08-isi-database.png) |
+
+---
+
+Ariyanta Nugraha Abdullah (F1D02510002) · Pemrograman Berorientasi Objek · 2026
